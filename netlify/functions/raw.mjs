@@ -1,10 +1,10 @@
 import { getStore } from "@netlify/blobs";
 
 // Público: cualquiera (navegador o ejecutor) recibe el script tal como fue subido.
-// Se guarda en caché 60 s en el CDN para que Roblox no se congele esperando a la función.
+// Se guarda en caché 10 min en el CDN para que Roblox no se congele esperando a la función.
 const HEADERS = {
   "content-type": "text/plain; charset=utf-8",
-  "cache-control": "public, max-age=0, s-maxage=60",
+  "cache-control": "public, max-age=0, s-maxage=600",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex"
 };
