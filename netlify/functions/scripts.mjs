@@ -14,11 +14,7 @@ export default async (req) => {
   if (req.method === "GET") {
     if (nombre === null) {
       const { blobs } = await store.list();
-      const todos = await Promise.all(blobs.map(async b => {
-        const d = await store.get(b.key, { type: "json" });
-        return { nombre: b.key, amarrado: !!d?.hwid };
-      }));
-      return Response.json(todos.sort((a, b) => a.nombre.localeCompare(b.nombre)));
+      return Response.json(blobs.map(b => b.key).sort((a, b) => a.localeCompare(b)));
     }
     const dato = await store.get(nombre, { type: "json" });
     return dato === null ? error("No existe", 404) : Response.json(dato);
@@ -26,18 +22,11 @@ export default async (req) => {
   if (nombre === null) return error("Falta el nombre", 400);
 
   if (req.method === "POST") {
-    if (url.searchParams.get("resetear") === "1") {
-      const dato = await store.get(nombre, { type: "json" });
-      if (dato === null) return error("No existe", 404);
-      dato.hwid = null;
-      await store.setJSON(nombre, dato);
-      return Response.json({ nombre });
-    }
     const codigo = await req.text();
     if (!codigo || codigo.length > 4000000) return error("Script vacío o muy grande", 400);
     const existente = await store.get(nombre, { type: "json" });
     if (existente !== null && url.searchParams.get("reemplazar") !== "1") return error("Ese nombre ya existe", 409);
-    await store.setJSON(nombre, { codigo, hwid: existente?.hwid ?? null });
+    await store.setJSON(nombre, { codigo });
     return Response.json({ nombre });
   }
   if (req.method === "DELETE") {
