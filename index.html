@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>N1llxScrips</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:16px;min-height:100vh;background:radial-gradient(circle at top,#25134d,#0b0b12 60%);color:#eee;font-family:system-ui,sans-serif}
+main{max-width:760px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;position:relative}
+h1{margin:6px 0;font-size:26px;background:linear-gradient(90deg,#a855f7,#22d3ee);-webkit-background-clip:text;color:transparent}
+.card{background:#15151fdd;border:1px solid #2e2a45;border-radius:16px;padding:14px;margin-top:14px}
+input,textarea{width:100%;background:#0d0d15;color:#eee;border:1px solid #34304d;border-radius:10px;padding:13px;font-size:16px}
+textarea{height:46vh;font:13px monospace;white-space:pre;margin-top:10px}
+button,.btn{border:0;border-radius:10px;padding:13px;font-size:15px;font-weight:700;color:#fff;background:linear-gradient(90deg,#7c3aed,#2563eb);cursor:pointer;text-decoration:none;text-align:center;flex:1}
+.rojo{background:#b91c1c}
+.gris{background:#33314a}
+.fila{display:flex;gap:8px;margin-top:10px;align-items:center}
+#puntos{flex:0;background:none;font-size:28px;padding:4px 14px}
+#menu{position:absolute;right:0;top:48px;background:#1d1b2b;border:1px solid #3b3560;border-radius:12px;padding:6px;z-index:2}
+#menu button{display:block;width:100%;background:none;text-align:left}
+code{display:block;word-break:break-all;color:#67e8f9;margin-top:10px}
+.item span{flex:2;font-weight:700;word-break:break-all}
+.candado{font-size:12px;color:#fbbf24}
+#estado{text-align:center;min-height:20px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>N1llxScrips</h1>
+  <button id="puntos" hidden aria-label="Menú">⋮</button>
+  <div id="menu" hidden>
+    <button id="irSubir">Subir script</button>
+    <button id="irLista">Ver scripts subidos</button>
+  </div>
+</header>
+<p id="estado"></p>
+
+<form id="login" class="card">
+  <input type="password" id="clave" placeholder="Tu contraseña">
+  <div class="fila"><button>Entrar</button></div>
+</form>
+
+<section id="subirVista" class="card" hidden>
+  <input id="nombre" maxlength="40" placeholder="Nombre del script (ej: Leo)">
+  <input type="file" id="archivo" accept=".txt,.lua,.luau" hidden>
+  <div class="fila">
+    <button id="abrir">Abrir archivo</button>
+    <button id="subir">Subir</button>
+  </div>
+  <div id="resultado" hidden>
+    <code id="carga"></code>
+    <div class="fila">
+      <a class="btn" id="raw" target="_blank">Raw</a>
+      <button id="copiar">Copiar loadstring</button>
+    </div>
+    <div class="fila" id="filaReset" hidden>
+      <button id="resetear" class="gris">Desamarrar HWID</button>
+    </div>
+  </div>
+  <textarea id="codigo" spellcheck="false" placeholder="Aquí se verá todo el script"></textarea>
+</section>
+
+<section id="listaVista" class="card" hidden><div id="lista"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let clave = "", editando = null;
+const decir = t => $("estado").textContent = t;
+// game:GetService("RbxAnalyticsService"):GetClientId() entrega el HWID del dispositivo del jugador
+const loader = n => `loadstring(game:HttpGet("${location.origin}/raw/${n}"))()`;
+
+async function api(query = "", opciones = {}) {
+  const r = await fetch("/api/scripts" + query, { ...opciones, headers: { "x-clave": encodeURIComponent(clave) } });
+  if (!r.ok) { const e = new Error(await r.text()); e.status = r.status; throw e; }
+  return r;
+}
+function ver(vista) {
+  $("menu").hidden = true;
+  $("login").hidden = true;
+  $("puntos").hidden = false;
+  $("subirVista").hidden = vista !== "subirVista";
+  $("listaVista").hidden = vista !== "listaVista";
+}
+function resultado(n, amarrado) {
+  $("carga").textContent = loader(n);
+  $("raw").href = "/raw/" + n;
+  $("resultado").hidden = false;
+  $("filaReset").hidden = !amarrado;
+}
+function nuevo() {
+  editando = null;
+  $("nombre").value = $("codigo").value = "";
+  $("nombre").readOnly = false;
+  $("subir").textContent = "Subir";
+  $("resultado").hidden = true;
+  decir("");
+  ver("subirVista");
+}
+async function copiar(texto) {
+  try { await navigator.clipboard.writeText(texto); decir("Loadstring copiado"); }
+  catch { prompt("Copia tu loadstring:", texto); }
+}
+function boton(texto, accion, clase = "") {
+  const b = document.createElement("button");
+  b.textContent = texto; b.className = clase;
+  b.onclick = () => accion().catch(e => decir(e.message));
+  return b;
+}
+async function lista() {
+  ver("listaVista");
+  decir("Cargando...");
+  const items = await (await api()).json();
+  $("lista").textContent = "";
+  decir(items.length ? "" : "Todavía no hay scripts");
+  for (const { nombre: n, amarrado } of items) {
+    const fila = document.createElement("div");
+    fila.className = "fila item";
+    const s = document.createElement("span");
+    s.textContent = n + (amarrado ? " 🔒" : "");
+    fila.append(s,
+      boton("Copiar", () => copiar(loader(n))),
+      boton("Editar", async () => {
+        const dato = await (await api("?nombre=" + n)).json();
+        nuevo();
+        editando = n;
+        $("nombre").value = n; $("nombre").readOnly = true;
+        $("codigo").value = dato.codigo;
+        $("subir").textContent = "Guardar cambios";
+        resultado(n, dato.hwid);
+      }),
+      boton("Borrar", async () => {
+        if (!confirm("¿Borrar " + n + "?")) return;
+        await api("?nombre=" + n, { method: "DELETE" });
+        await lista();
+      }, "rojo"));
+    $("lista").append(fila);
+  }
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  clave = $("clave").value;
+  try { await api(); nuevo(); } catch (err) { decir(err.message); }
+};
+$("puntos").onclick = () => $("menu").hidden = !$("menu").hidden;
+$("irSubir").onclick = nuevo;
+$("irLista").onclick = () => lista().catch(e => decir(e.message));
+$("abrir").onclick = () => $("archivo").click();
+$("copiar").onclick = () => copiar($("carga").textContent);
+$("resetear").onclick = async () => {
+  if (!confirm("¿Desamarrar el HWID de " + editando + "? El siguiente que lo ejecute quedará como dueño.")) return;
+  try { await api(`?nombre=${editando}&resetear=1`, { method: "POST" }); resultado(editando, false); decir("HWID liberado"); }
+  catch (e) { decir(e.message); }
+};
+$("archivo").onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (!/\.(txt|lua|luau)$/i.test(f.name)) return decir("Solo .txt, .lua o .luau");
+  if (f.size > 4000000) return decir("El archivo pasa de 4 MB");
+  $("codigo").value = await f.text();
+  $("resultado").hidden = true;
+  decir("Abierto: " + f.name);
+};
+$("subir").onclick = async () => {
+  const n = $("nombre").value.trim();
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(n)) return decir("Nombre: solo letras, números, - y _ (sin espacios)");
+  const enviar = r => api(`?nombre=${n}&reemplazar=${r}`, { method: "POST", body: $("codigo").value });
+  $("subir").disabled = true;
+  decir("Subiendo...");
+  try {
+    try { await enviar(editando === n ? 1 : 0); }
+    catch (e) {
+      if (e.status !== 409 || !confirm("Ya existe " + n + ". ¿Reemplazarlo?")) throw e;
+      await enviar(1);
+    }
+    const dato = await (await api("?nombre=" + n)).json();
+    resultado(n, dato.hwid);
+    decir("Guardado");
+  } catch (e) { decir(e.message); }
+  $("subir").disabled = false;
+};
+</script>
+</body>
+</html>
